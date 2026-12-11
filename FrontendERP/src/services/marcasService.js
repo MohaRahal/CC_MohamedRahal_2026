@@ -12,6 +12,9 @@ const requestOptions = (method = 'GET', data) => ({
 const ensureOk = async (response, fallback) => {
     if (!response.ok) {
         const message = await response.text();
+        if (response.status === 401) {
+            throw new Error('Sua sessão expirou. Entre novamente para continuar.');
+        }
         if (response.status === 409 || /foreign key|constraint fails|parent row/i.test(message)) {
             throw new Error('Esta marca está sendo usada em modelos ou produtos e não pode ser excluída.');
         }

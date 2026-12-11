@@ -47,12 +47,17 @@ import EditProduto from './pages/subpages/EditProduto';
 import Marcas from './pages/Marcas';
 import AddMarca from './pages/subpages/AddMarca';
 import EditMarca from './pages/subpages/EditMarca';
+import Modelos from './pages/Modelos';
+import AddModelo from './pages/subpages/AddModelo';
+import EditModelo from './pages/subpages/EditModelo';
 import Grupos from './pages/Grupos';
 import AddGrupo from './pages/subpages/AddGrupo';
 import EditFormaPagamento from './pages/subpages/EditFormaPagamento';
 import EditGrupo from './pages/subpages/EditGrupo';
 import Compras from './pages/Compras';
 import AddCompra from './pages/subpages/AddCompra';
+import Vendas from './pages/Vendas';
+import AddVenda from './pages/subpages/AddVenda';
 import FeedbackProvider from './components/FeedbackProvider';
 
 function AnimatedRoutes() {
@@ -85,12 +90,17 @@ function AnimatedRoutes() {
           <Route path="/Marcas" element={<Marcas />} />
           <Route path="/Marcas/novo" element={<AddMarca />} />
           <Route path="/Marcas/editar/:id" element={<EditMarca />} />
+          <Route path="/Modelos" element={<Modelos />} />
+          <Route path="/Modelos/novo" element={<AddModelo />} />
+          <Route path="/Modelos/editar/:id" element={<EditModelo />} />
           <Route path="/Grupos" element={<Grupos />} />
           <Route path="/Grupos/novo" element={<AddGrupo />} />
           <Route path="/Grupos/editar/:id" element={<EditGrupo />} />
           <Route path="/Financeiro" element={<Financeiro />} />
           <Route path="/compras" element={<Compras />} />
           <Route path="/compras/nova" element={<AddCompra />} />
+          <Route path="/vendas" element={<Vendas />} />
+          <Route path="/vendas/nova" element={<AddVenda />} />
           <Route path="/paises" element={<Paises />} />
           <Route path="/paises/novo" element={<AddPaises />} />
           <Route path="/paises/editar/:id" element={<EditPais />} />

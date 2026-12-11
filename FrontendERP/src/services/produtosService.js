@@ -43,7 +43,8 @@ export const produtosService = {
         try {
             return await response.json();
         } catch {
-            return true;
+            const id = response.headers.get('Location')?.match(/\/(\d+)\/?$/)?.[1];
+            return id ? { codProd: Number(id) } : null;
         }
     },
 

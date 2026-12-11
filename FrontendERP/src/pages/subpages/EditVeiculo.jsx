@@ -1,271 +1,207 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Save, Loader2, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Car, Loader2, Plus, Save, Truck } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import AnimatedPage from '../AnimatedPage';
-import { veiculosService } from '../../services/veiculosService';
-import { marcasService } from '../../services/marcasService';
+import { notify } from '../../components/feedback';
+import { CreateModeloModal, CreateTransportadorModal } from '../../components/VehicleDependencyModals';
 import { modelosService } from '../../services/modelosService';
 import { transportadoresService } from '../../services/transportadoresService';
-import { estadosService } from '../../services/estadosService';
+import { veiculosService } from '../../services/veiculosService';
+
+const initialForm = {
+  placaVeiculo: '', placaMercosul: '', chassi: '', codModelo: '',
+  codTransportador: '', codANTT: '',
+};
 
 export default function EditVeiculo() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(true);
-  
-  const [marcas, setMarcas] = useState([]);
+  const [formData, setFormData] = useState(initialForm);
   const [modelos, setModelos] = useState([]);
   const [transportadores, setTransportadores] = useState([]);
-  const [estados, setEstados] = useState([]);
-
-  const [formData, setFormData] = useState({
-    placaVeiculo: '',
-    placaMercosul: '',
-    chassi: '',
-    codMarca: '',
-    codModelo: '',
-    novaMarca: '',
-    novoModelo: '',
-    codTransportador: '',
-    codEstado: '',
-    codANTT: ''
-  });
-
-  const [showNovaMarca, setShowNovaMarca] = useState(false);
-  const [showNovoModelo, setShowNovoModelo] = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isModeloModalOpen, setIsModeloModalOpen] = useState(false);
+  const [isTransportadorModalOpen, setIsTransportadorModalOpen] = useState(false);
 
   useEffect(() => {
-    fetchDependenciasAndVeiculo();
-  }, [id]);
+    let isActive = true;
+    const loadData = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const [modelosData, transportadoresData, veiculo] = await Promise.all([
+          modelosService.getModelos(token),
+          transportadoresService.getTransportadores(token),
+          veiculosService.getVeiculo(token, id),
+        ]);
+        if (!isActive) return;
 
-  const fetchDependenciasAndVeiculo = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const [marcasData, modelosData, transpData, estData, veiculoData] = await Promise.all([
-        marcasService.getMarcas(token),
-        modelosService.getModelos(token),
-        transportadoresService.getTransportadores(token),
-        estadosService.getEstados(token),
-        veiculosService.getVeiculo(token, id)
-      ]);
-      
-      setMarcas(marcasData || []);
-      setModelos(modelosData || []);
-      setTransportadores(transpData || []);
-      setEstados(estData || []);
-
-      if (veiculoData) {
-        // Find which marca this model belongs to
-        const modeloRelacionado = (modelosData || []).find(m => m.codModelo.toString() === veiculoData.codModelo?.toString());
-        
+        setModelos(modelosData || []);
+        setTransportadores(transportadoresData || []);
         setFormData({
-          placaVeiculo: veiculoData.placaVeiculo || '',
-          placaMercosul: veiculoData.placaMercosul || '',
-          chassi: veiculoData.chassi || '',
-          codMarca: modeloRelacionado ? modeloRelacionado.codMarca.toString() : '',
-          codModelo: veiculoData.codModelo?.toString() || '',
-          novaMarca: '',
-          novoModelo: '',
-          codTransportador: veiculoData.codTransportador?.toString() || '',
-          codEstado: veiculoData.codEstado?.toString() || '',
-          codANTT: veiculoData.codANTT || ''
+          placaVeiculo: veiculo.placaVeiculo || '',
+          placaMercosul: veiculo.placaMercosul || '',
+          chassi: veiculo.chassi || '',
+          codModelo: veiculo.codModelo ? String(veiculo.codModelo) : '',
+          codTransportador: veiculo.codTransportador ? String(veiculo.codTransportador) : '',
+          codANTT: veiculo.codANTT || '',
         });
+      } catch (error) {
+        console.error('Erro ao carregar veículo:', error);
+        notify(error.message || 'Não foi possível carregar o veículo.', 'error');
+        navigate('/Veiculos');
+      } finally {
+        if (isActive) setFetching(false);
       }
-    } catch (error) {
-      console.error("Erro ao carregar dados:", error);
-      alert("Erro ao carregar dados. Redirecionando...");
-      navigate('/veiculos');
-    } finally {
-      setFetching(false);
+    };
+    loadData();
+    return () => { isActive = false; };
+  }, [id, navigate]);
+
+  const handleModeloSelected = (modelo) => {
+    setModelos((current) => [...current.filter((item) => item.codModelo !== modelo.codModelo), modelo]
+      .sort((a, b) => a.modelo.localeCompare(b.modelo, 'pt-BR')));
+    setFormData((current) => ({ ...current, codModelo: String(modelo.codModelo) }));
+  };
+
+  const handleTransportadorCreated = (transportador) => {
+    setTransportadores((current) => [...current, transportador].sort((a, b) => a.transportador.localeCompare(b.transportador, 'pt-BR')));
+    setFormData((current) => ({ ...current, codTransportador: String(transportador.codTransp) }));
+  };
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((current) => ({
+      ...current,
+      [name]: ['placaVeiculo', 'placaMercosul', 'chassi', 'codANTT'].includes(name) ? value.toUpperCase() : value,
+    }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!formData.placaVeiculo.trim() && !formData.placaMercosul.trim()) {
+      notify('Informe a placa antiga ou a placa Mercosul.', 'error');
+      return;
     }
-  };
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      
-      let finalCodMarca = formData.codMarca;
-      if (showNovaMarca && formData.novaMarca) {
-        const marcaRes = await marcasService.createMarca({ marca: formData.novaMarca });
-        finalCodMarca = marcaRes.codMarca;
-      }
-
-      let finalCodModelo = formData.codModelo;
-      if (showNovoModelo && formData.novoModelo) {
-        if (!finalCodMarca) {
-          alert("Por favor, selecione ou crie uma marca antes de criar o modelo.");
-          setLoading(false);
-          return;
-        }
-        const modeloRes = await modelosService.createModelo({ modelo: formData.novoModelo, codMarca: finalCodMarca });
-        finalCodModelo = modeloRes.codModelo;
-      }
-
-      if (!finalCodModelo) {
-        alert("Por favor, selecione ou crie um modelo.");
-        setLoading(false);
-        return;
-      }
-      
-      const payload = {
-        placaVeiculo: formData.placaVeiculo,
-        placaMercosul: formData.placaMercosul,
-        chassi: formData.chassi,
-        codModelo: parseInt(finalCodModelo, 10),
-        codTransportador: parseInt(formData.codTransportador, 10),
-        codEstado: formData.codEstado ? parseInt(formData.codEstado, 10) : null,
-        codANTT: formData.codANTT
-      };
-
-      await veiculosService.updateVeiculo(token, id, payload);
-      navigate('/veiculos');
+      setIsSubmitting(true);
+      await veiculosService.updateVeiculo(localStorage.getItem('token'), id, {
+        placaVeiculo: formData.placaVeiculo.trim(),
+        placaMercosul: formData.placaMercosul.trim(),
+        chassi: formData.chassi.trim(),
+        codModelo: Number(formData.codModelo),
+        codTransportador: Number(formData.codTransportador),
+        codANTT: formData.codANTT.trim(),
+      });
+      notify('Veículo atualizado com sucesso.', 'success');
+      navigate('/Veiculos');
     } catch (error) {
-      console.error("Erro ao atualizar veículo:", error);
-      alert("Erro ao atualizar veículo. Verifique se os dados estão corretos.");
+      console.error('Erro ao atualizar veículo:', error);
+      notify(error.message || 'Não foi possível atualizar o veículo.', 'error');
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const modelosFiltrados = modelos.filter(m => m.codMarca.toString() === formData.codMarca.toString());
+  const inputClass = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm transition-all focus:border-black focus:bg-white focus:outline-none focus:ring-1 focus:ring-black disabled:cursor-not-allowed disabled:opacity-60';
+  const sectionTitle = 'flex items-center gap-2 border-b border-gray-100 pb-4 text-sm font-semibold uppercase tracking-wider text-gray-700';
 
   return (
     <AnimatedPage>
-      <div className="min-h-screen bg-[#fafafa] pt-24 pb-12 px-8 text-gray-800 font-sans">
-        <div className="w-full max-w-6xl mx-auto">
-          <button 
-            onClick={() => navigate('/veiculos')}
-            className="flex items-center gap-2 text-gray-500 hover:text-black transition-colors mb-6"
-          >
+      <div className="min-h-screen bg-[#fafafa] px-5 pb-12 pt-24 font-sans text-gray-800 sm:px-8">
+        <div className="mx-auto w-full max-w-5xl">
+          <Link to="/Veiculos" className="mb-6 inline-flex items-center gap-2 text-sm text-gray-500 transition-colors hover:text-black">
             <ArrowLeft size={16} /> Voltar para Veículos
-          </button>
-          
+          </Link>
+
           <div className="mb-8">
-            <h1 className="text-3xl font-light text-gray-900 tracking-tight">Editar Veículo</h1>
-            <p className="text-sm text-gray-500 mt-1">Atualize os dados abaixo e salve.</p>
+            <h1 className="text-3xl font-light tracking-tight text-gray-900">Editar Veículo</h1>
+            <p className="mt-1 text-sm text-gray-500">Atualize a identificação e os vínculos do veículo.</p>
           </div>
 
           {fetching ? (
-            <div className="flex justify-center items-center py-20 bg-white rounded-xl border border-gray-100 shadow-sm">
-              <Loader2 className="animate-spin text-gray-400" size={32} />
+            <div className="flex items-center justify-center rounded-2xl border border-gray-100 bg-white py-24 shadow-sm">
+              <Loader2 className="animate-spin text-gray-400" size={30} />
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-100 shadow-sm p-8 flex flex-col gap-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium text-gray-700">Placa Antiga</label>
-                  <input 
-                    name="placaVeiculo" value={formData.placaVeiculo} onChange={handleChange} placeholder="Ex: ABC-1234"
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium text-gray-700">Placa Mercosul</label>
-                  <input 
-                    name="placaMercosul" value={formData.placaMercosul} onChange={handleChange} placeholder="Ex: ABC1D23"
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2 md:col-span-2">
-                  <label className="text-sm font-medium text-gray-700">Chassi</label>
-                  <input 
-                    name="chassi" value={formData.chassi} onChange={handleChange} placeholder="Chassi do veículo"
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2 p-4 bg-gray-50 border border-gray-100 rounded-lg">
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-sm font-medium text-gray-700">Marca <span className="text-red-500">*</span></label>
-                    <button type="button" onClick={() => setShowNovaMarca(!showNovaMarca)} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
-                      <Plus size={12}/> {showNovaMarca ? 'Selecionar Existente' : 'Nova Marca'}
-                    </button>
+            <form onSubmit={handleSubmit} className="flex flex-col gap-8 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+              <section className="grid gap-6">
+                <div className={sectionTitle}><Car size={16} className="text-gray-400" /> Identificação</div>
+                <div className="grid gap-6 md:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="placaMercosul" className="text-sm font-medium text-gray-700">Placa Mercosul</label>
+                    <input id="placaMercosul" name="placaMercosul" maxLength="7" value={formData.placaMercosul} onChange={handleChange} placeholder="ABC1D23" className={inputClass} />
                   </div>
-                  {showNovaMarca ? (
-                    <input name="novaMarca" value={formData.novaMarca} onChange={handleChange} placeholder="Nome da nova marca" required className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all" />
-                  ) : (
-                    <select name="codMarca" value={formData.codMarca} onChange={handleChange} required className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all">
-                      <option value="">Selecione uma marca</option>
-                      {marcas.map(m => <option key={m.codMarca} value={m.codMarca}>{m.marca}</option>)}
-                    </select>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-2 p-4 bg-gray-50 border border-gray-100 rounded-lg">
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-sm font-medium text-gray-700">Modelo <span className="text-red-500">*</span></label>
-                    <button type="button" onClick={() => setShowNovoModelo(!showNovoModelo)} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
-                      <Plus size={12}/> {showNovoModelo ? 'Selecionar Existente' : 'Novo Modelo'}
-                    </button>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="placaVeiculo" className="text-sm font-medium text-gray-700">Placa antiga</label>
+                    <input id="placaVeiculo" name="placaVeiculo" maxLength="8" value={formData.placaVeiculo} onChange={handleChange} placeholder="ABC-1234" className={inputClass} />
                   </div>
-                  {showNovoModelo ? (
-                    <input name="novoModelo" value={formData.novoModelo} onChange={handleChange} placeholder="Nome do novo modelo" required className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all" />
-                  ) : (
-                    <select name="codModelo" value={formData.codModelo} onChange={handleChange} required className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all">
+                  <div className="flex flex-col gap-2 md:col-span-2">
+                    <label htmlFor="chassi" className="text-sm font-medium text-gray-700">Chassi</label>
+                    <input id="chassi" name="chassi" value={formData.chassi} onChange={handleChange} placeholder="Número do chassi" className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="codANTT" className="text-sm font-medium text-gray-700">Registro ANTT</label>
+                    <input id="codANTT" name="codANTT" value={formData.codANTT} onChange={handleChange} placeholder="Registro ANTT" className={inputClass} />
+                  </div>
+                </div>
+              </section>
+
+              <section className="grid gap-6">
+                <div className={sectionTitle}><Car size={16} className="text-gray-400" /> Modelo</div>
+                <div className="grid gap-6">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="codModelo" className="text-sm font-medium text-gray-700">Modelo <span className="text-red-500">*</span></label>
+                      <button type="button" onClick={() => setIsModeloModalOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">
+                        <Plus size={13} /> Cadastrar modelo
+                      </button>
+                    </div>
+                    <select id="codModelo" name="codModelo" value={formData.codModelo} onChange={handleChange} required className={inputClass}>
                       <option value="">Selecione um modelo</option>
-                      {modelosFiltrados.map(m => <option key={m.codModelo} value={m.codModelo}>{m.modelo}</option>)}
+                      {modelos.map((modelo) => <option key={modelo.codModelo} value={modelo.codModelo}>{modelo.modelo}</option>)}
                     </select>
-                  )}
+                  </div>
                 </div>
+              </section>
 
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium text-gray-700">Transportador <span className="text-red-500">*</span></label>
-                  <select 
-                    name="codTransportador" value={formData.codTransportador} onChange={handleChange} required
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  >
-                    <option value="">Selecione um transportador</option>
-                    {transportadores.map(t => (
-                      <option key={t.codTransportador} value={t.codTransportador}>{t.transportador} ({t.cnpj})</option>
-                    ))}
-                  </select>
+              <section className="grid gap-6">
+                <div className={sectionTitle}><Truck size={16} className="text-gray-400" /> Vínculos</div>
+                <div className="grid gap-6">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="codTransportador" className="text-sm font-medium text-gray-700">Transportador <span className="text-red-500">*</span></label>
+                      <button type="button" onClick={() => setIsTransportadorModalOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">
+                        <Plus size={13} /> Cadastrar transportador
+                      </button>
+                    </div>
+                    <select id="codTransportador" name="codTransportador" value={formData.codTransportador} onChange={handleChange} required className={inputClass}>
+                      <option value="">Selecione um transportador</option>
+                      {transportadores.map((item) => <option key={item.codTransp} value={item.codTransp}>{item.transportador}</option>)}
+                    </select>
+                  </div>
                 </div>
+              </section>
 
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium text-gray-700">Estado</label>
-                  <select 
-                    name="codEstado" value={formData.codEstado} onChange={handleChange}
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  >
-                    <option value="">Nenhum</option>
-                    {estados.map(e => (
-                      <option key={e.codEstado} value={e.codEstado}>{e.estado} - {e.sigla}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label className="text-sm font-medium text-gray-700">ANTT</label>
-                  <input 
-                    name="codANTT" value={formData.codANTT} onChange={handleChange} placeholder="Registro ANTT"
-                    className="w-full px-4 py-2.5 bg-[#fafafa] border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all"
-                  />
-                </div>
-
-              </div>
-
-              <div className="mt-6 flex justify-end border-t border-gray-100 pt-6">
-                <button 
-                  type="submit" disabled={loading}
-                  className="flex items-center gap-2 bg-ink-black text-white px-6 py-2.5 rounded-full text-sm font-medium hover:scale-105 hover:bg-carbon transition-all shadow-md disabled:opacity-50"
-                >
-                  <Save size={16} /> {loading ? 'Salvando...' : 'Salvar Alterações'}
+              <div className="flex flex-col-reverse justify-end gap-3 border-t border-gray-100 pt-6 sm:flex-row">
+                <Link to="/Veiculos" className="rounded-xl border border-gray-200 px-6 py-2.5 text-center text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">Cancelar</Link>
+                <button type="submit" disabled={isSubmitting} className="flex items-center justify-center gap-2 rounded-full bg-ink-black px-6 py-2.5 text-sm font-medium text-white transition-all hover:scale-105 hover:bg-carbon disabled:cursor-not-allowed disabled:opacity-60">
+                  {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                  {isSubmitting ? 'Salvando...' : 'Salvar Alterações'}
                 </button>
               </div>
             </form>
           )}
         </div>
       </div>
+
+      {isModeloModalOpen && (
+        <CreateModeloModal onClose={() => setIsModeloModalOpen(false)} onSelected={handleModeloSelected} />
+      )}
+      {isTransportadorModalOpen && (
+        <CreateTransportadorModal onClose={() => setIsTransportadorModalOpen(false)} onCreated={handleTransportadorCreated} />
+      )}
     </AnimatedPage>
   );
 }

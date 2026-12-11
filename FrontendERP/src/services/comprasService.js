@@ -16,6 +16,13 @@ async function handle(response, fallback) {
 
 export const comprasService = {
   listar: async () => handle(await fetch(`${API_URL}/api/compras`, { headers: headers() }), 'Erro ao carregar compras.'),
+  verificarChaveNfe: async ({ numNfe, serie, modelo, codForn }) => {
+    const params = new URLSearchParams({ numNfe, serie, modelo, codForn });
+    return handle(
+      await fetch(`${API_URL}/api/compras/verificar?${params.toString()}`, { headers: headers() }),
+      'Não foi possível verificar os dados da NF-e.',
+    );
+  },
   buscar: async ({ numNfe, serie, modelo, codForn }) => handle(
     await fetch(`${API_URL}/api/compras/${numNfe}/${serie}/${modelo}/${codForn}`, { headers: headers() }),
     'Erro ao carregar a compra.',

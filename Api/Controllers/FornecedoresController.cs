@@ -2,6 +2,7 @@ using Api.DTOs;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 namespace Api.Controllers;
 
 [ApiController]
@@ -147,10 +148,14 @@ public class FornecedoresController : ControllerBase
             return NotFound();
         }
     }
-////[Authorize]
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult> Criar([FromBody] FornecedoresCreateDto fornDto, CancellationToken cancellationToken)
     {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var idUserLogado) || idUserLogado <= 0)
+            return Unauthorized("Sessão inválida ou expirada.");
+
         await _connection.OpenAsync(cancellationToken);
 
         await using var command = _connection.CreateCommand();
@@ -159,9 +164,6 @@ public class FornecedoresController : ControllerBase
             VALUES (@fornecedor, @apelido_NomeFantasia, @ender, @numero, @complemento, @bairro, @codCidade, @cep, @site, @fone, @email, @codCondPagamento, @limiteCredito, @rg_inscEst, @tipoPessoa, @cpf_cnpj, @codUsuario);
             """;
         
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var idUserLogado = string.IsNullOrEmpty(userIdClaim) ? 0 : int.Parse(userIdClaim);
-
         command.Parameters.AddWithValue("@fornecedor", string.IsNullOrEmpty(fornDto.fornecedor) ? (object)DBNull.Value : fornDto.fornecedor);
         command.Parameters.AddWithValue("@apelido_NomeFantasia", fornDto.apelido_NomeFantasia);
         command.Parameters.AddWithValue("@ender", string.IsNullOrEmpty(fornDto.ender) ? (object)DBNull.Value : fornDto.ender);
@@ -183,7 +185,8 @@ public class FornecedoresController : ControllerBase
         var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
         if (rowsAffected > 0)
         {
-            return CreatedAtAction(nameof(BuscarPorCodigo), new { codForn = command.LastInsertedId }, null);
+            var codForn = checked((int)command.LastInsertedId);
+            return CreatedAtAction(nameof(BuscarPorCodigo), new { codForn }, new { codForn });
         }
         else
         {

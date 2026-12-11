@@ -33,11 +33,12 @@ export const fornecedoresService = {
         });
         if (!response.ok) throw new Error("Erro ao criar fornecedor");
         
-        // Tratar caso a resposta venha vazia (201 Created ou 204 No Content sem corpo JSON)
+        // A API pode responder 201 sem corpo; nesse caso o código vem em Location.
         try {
             return await response.json();
         } catch {
-            return true;
+            const id = response.headers.get('Location')?.match(/\/(\d+)\/?$/)?.[1];
+            return id ? { codForn: Number(id) } : null;
         }
     },
     updateFornecedor: async (id, data) => {

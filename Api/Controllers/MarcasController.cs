@@ -1,6 +1,8 @@
 using Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
+using System.Security.Claims;
 
 namespace Api.Controllers;
 
@@ -55,14 +57,28 @@ public class MarcasController : ControllerBase
         return NotFound();
     }
 
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult> Criar([FromBody] MarcaCreateDto marcaDto, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(marcaDto.marca)) return BadRequest("O nome da marca é obrigatório.");
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var idUserLogado) || idUserLogado <= 0)
+        {
+            return Unauthorized("Sessão inválida ou expirada. Entre novamente para cadastrar a marca.");
+        }
+
         await _connection.OpenAsync(cancellationToken);
 
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var idUserLogado = string.IsNullOrEmpty(userIdClaim) ? 0 : int.Parse(userIdClaim);
+        await using (var usuarioCommand = _connection.CreateCommand())
+        {
+            usuarioCommand.CommandText = "SELECT 1 FROM usuarios WHERE codUsuario = @codUsuario AND ativo = 1 LIMIT 1";
+            usuarioCommand.Parameters.AddWithValue("@codUsuario", idUserLogado);
+            if (await usuarioCommand.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                return Unauthorized("O usuário desta sessão não existe ou está inativo. Entre novamente.");
+            }
+        }
 
         await using var command = _connection.CreateCommand();
         command.CommandText = "INSERT INTO marcas (marca, codUsuario) VALUES (@marca, @codUsuario)";

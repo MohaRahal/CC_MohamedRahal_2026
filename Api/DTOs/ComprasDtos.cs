@@ -9,6 +9,28 @@ public class ContaPagarDto
     public string? formaPagamento { get; set; }
 }
 
+public class CompraItemReadDto
+{
+    public int codProd { get; set; }
+    public string? produto { get; set; }
+    public decimal quantidade { get; set; }
+    public decimal valorUnitario { get; set; }
+    public decimal desconto { get; set; }
+    public decimal juros { get; set; }
+    public decimal taxas { get; set; }
+    public decimal total { get; set; }
+}
+
+public class CompraItemCreateDto
+{
+    public int codProd { get; set; }
+    public decimal quantidade { get; set; }
+    public decimal valorUnitario { get; set; }
+    public decimal desconto { get; set; }
+    public decimal juros { get; set; }
+    public decimal taxas { get; set; }
+}
+
 public class CompraReadDto
 {
     public int numNfe { get; set; }
@@ -51,9 +73,11 @@ public class CompraReadDto
     public int? codCondPagamento { get; set; }
     public string? condPagamento { get; set; }
     public decimal totalParcelas { get; set; }
+    public decimal totalProdutos { get; set; }
     public DateTime criado_em { get; set; }
     public DateTime atualizado_em { get; set; }
     public List<ContaPagarDto> parcelas { get; set; } = new();
+    public List<CompraItemReadDto> itens { get; set; } = new();
 }
 
 public class CompraCreateDto
@@ -93,4 +117,5 @@ public class CompraCreateDto
     public int? codFormaPagamento { get; set; }
     public int? codCondPagamento { get; set; }
     public List<ContaPagarDto> parcelas { get; set; } = new();
+    public List<CompraItemCreateDto> itens { get; set; } = new();
 }

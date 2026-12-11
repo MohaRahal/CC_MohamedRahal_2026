@@ -9,7 +9,7 @@ import { condicoesPagamentosService } from '../../services/condicoesPagamentosSe
 import { paisesService } from '../../services/paisesService';
 import { formasPagamentoService } from '../../services/formasPagamentoService';
 
-export default function AddFornecedor() {
+export default function AddFornecedor({ embedded = false, onCancel, onCreated }) {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -112,13 +112,17 @@ export default function AddFornecedor() {
     e.preventDefault();
     try {
       setIsSubmitting(true);
-      await fornecedoresService.createFornecedor({
+      const created = await fornecedoresService.createFornecedor({
         ...formData,
         codCidade: formData.codCidade ? Number(formData.codCidade) : null,
         codCondPagamento: formData.codCondPagamento ? Number(formData.codCondPagamento) : null,
         limiteCredito: formData.limiteCredito ? Number(formData.limiteCredito) : 0,
       });
-      navigate('/Fornecedores');
+      if (embedded) {
+        await onCreated?.(created);
+      } else {
+        navigate('/Fornecedores');
+      }
     } catch (error) {
       console.error('Erro ao criar fornecedor:', error);
       alert(error.message);
@@ -355,16 +359,16 @@ if (totalPercentual < 99) {
 
   return (
     <AnimatedPage>
-      <div className="min-h-screen bg-[#fafafa] pt-24 pb-12 px-8 text-gray-800 font-sans">
+      <div className={`${embedded ? 'px-4 py-5 sm:px-7' : 'min-h-screen bg-[#fafafa] pt-24 pb-12 px-8'} text-gray-800 font-sans`}>
         <div className="w-full max-w-6xl mx-auto">
-          <Link to="/Fornecedores" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-black transition-colors mb-6">
+          {!embedded && <Link to="/Fornecedores" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-black transition-colors mb-6">
             <ArrowLeft size={16} /> Voltar para Fornecedores
-          </Link>
+          </Link>}
 
-          <div className="mb-8">
+          {!embedded && <div className="mb-8">
             <h1 className="text-3xl font-light text-gray-900 tracking-tight">Novo Fornecedor</h1>
             <p className="text-sm text-gray-500 mt-1">Preencha os dados do novo parceiro ou fornecedor.</p>
-          </div>
+          </div>}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
 
@@ -492,9 +496,7 @@ if (totalPercentual < 99) {
             </div>
 
             <div className="flex gap-4">
-              <Link to="/Fornecedores" className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">
-                Cancelar
-              </Link>
+              {embedded ? <button type="button" onClick={onCancel} className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">Cancelar</button> : <Link to="/Fornecedores" className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">Cancelar</Link>}
               <button type="submit" disabled={isSubmitting} className="flex-1 px-6 py-3 bg-black text-white rounded-xl text-sm font-medium hover:bg-gray-900 transition-colors disabled:opacity-70 flex justify-center items-center gap-2">
                 {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
                 {isSubmitting ? 'Salvando...' : 'Cadastrar Fornecedor'}

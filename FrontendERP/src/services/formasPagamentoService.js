@@ -32,7 +32,11 @@ export const formasPagamentoService = {
             body: JSON.stringify(data),
         });
         if (!response.ok) throw new Error("Erro ao criar forma de pagamento");
-        return response.json().catch(() => null);
+        const body = await response.json().catch(() => null);
+        if (body) return body;
+        const location = response.headers.get('Location');
+        const id = location?.match(/\/(\d+)\/?$/)?.[1];
+        return id ? { codFormaPagamento: Number(id) } : null;
     },
     deleteFormaPagamento: async (token, id) => {
         const response = await fetch(`${API_BASE_URL}/api/FormasPagamento/${id}`, {

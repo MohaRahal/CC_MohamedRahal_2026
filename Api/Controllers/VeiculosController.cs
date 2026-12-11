@@ -1,194 +1,222 @@
 using Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
-using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+
 namespace Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 public class VeiculosController : ControllerBase
 {
+    private const string SelectVeiculo = """
+        SELECT
+            v.codVeiculo,
+            v.placaVeiculo,
+            v.placaMercosul,
+            v.chassi,
+            v.codModelo,
+            v.codTransportador,
+            v.codANTT,
+            v.criado_em,
+            v.atualizado_em,
+            mo.modelo AS Modelo_nome,
+            t.transportador AS Transportador_nome,
+            t.apelido_NomeFantasia AS Transportador_fantasia
+        FROM veiculos v
+        LEFT JOIN modelos mo ON mo.codModelo = v.codModelo
+        LEFT JOIN transportadores t ON t.codTransp = v.codTransportador
+        """;
+
     private readonly MySqlConnection _connection;
+
     public VeiculosController(MySqlConnection connection)
     {
         _connection = connection;
     }
-////[Authorize]
+
     [HttpGet]
     public async Task<ActionResult<List<VeiculosReadDto>>> Listar(CancellationToken cancellationToken)
     {
         var veiculos = new List<VeiculosReadDto>();
-
         await _connection.OpenAsync(cancellationToken);
-
         await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            SELECT
-                codVeiculo,
-                placaVeiculo,
-                placaMercosul,
-                chassi,
-                codModelo,
-                codTransportador,
-                codEstado,
-                codANTT,
-                criado_em,
-                atualizado_em
-            FROM veiculos
-            """;
+        command.CommandText = SelectVeiculo + " ORDER BY COALESCE(v.placaMercosul, v.placaVeiculo), v.codVeiculo";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            veiculos.Add(MapearVeiculo(reader));
-        }
+        while (await reader.ReadAsync(cancellationToken)) veiculos.Add(MapearVeiculo(reader));
         return Ok(veiculos);
     }
-////[Authorize]
+
+    [HttpGet("transportador/{codTransportador:int}")]
+    public async Task<ActionResult<List<VeiculosReadDto>>> ListarPorTransportador(int codTransportador, CancellationToken cancellationToken)
+    {
+        var veiculos = new List<VeiculosReadDto>();
+        await _connection.OpenAsync(cancellationToken);
+        await using var command = _connection.CreateCommand();
+        command.CommandText = SelectVeiculo + " WHERE v.codTransportador = @codTransportador ORDER BY COALESCE(v.placaMercosul, v.placaVeiculo), v.codVeiculo";
+        command.Parameters.AddWithValue("@codTransportador", codTransportador);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken)) veiculos.Add(MapearVeiculo(reader));
+        return Ok(veiculos);
+    }
+
     [HttpGet("{codVeiculo:int}")]
     public async Task<ActionResult<VeiculosReadDto>> BuscarPorCodigo(int codVeiculo, CancellationToken cancellationToken)
     {
         await _connection.OpenAsync(cancellationToken);
-
         await using var command = _connection.CreateCommand();
-        command.CommandText = """
-            SELECT
-                codVeiculo,
-                placaVeiculo,
-                placaMercosul,
-                chassi,
-                codModelo,
-                codTransportador,
-                codEstado,
-                codANTT,
-                criado_em,
-                atualizado_em
-            FROM veiculos
-            WHERE codVeiculo = @codVeiculo
-            """;
+        command.CommandText = SelectVeiculo + " WHERE v.codVeiculo = @codVeiculo";
         command.Parameters.AddWithValue("@codVeiculo", codVeiculo);
-
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (await reader.ReadAsync(cancellationToken))
-        {
-            return Ok(MapearVeiculo(reader));
-        }
-        else
-        {
-            return NotFound();
-        }
+        return await reader.ReadAsync(cancellationToken)
+            ? Ok(MapearVeiculo(reader))
+            : NotFound("Veículo não encontrado.");
     }
-////[Authorize]
+
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult> Criar([FromBody] VeiculosCreateDto veiculoDto, CancellationToken cancellationToken)
     {
+        var validation = Validar(veiculoDto.placaVeiculo, veiculoDto.placaMercosul, veiculoDto.codModelo, veiculoDto.codTransportador);
+        if (validation is not null) return BadRequest(validation);
+
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var idUserLogado) || idUserLogado <= 0)
+        {
+            return Unauthorized("Sessão inválida ou expirada. Entre novamente para cadastrar o veículo.");
+        }
+
         await _connection.OpenAsync(cancellationToken);
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var idUserLogado = string.IsNullOrEmpty(userIdClaim) ? 0 : int.Parse(userIdClaim);
+
+        await using (var usuarioCommand = _connection.CreateCommand())
+        {
+            usuarioCommand.CommandText = "SELECT 1 FROM usuarios WHERE codUsuario = @codUsuario AND ativo = 1 LIMIT 1";
+            usuarioCommand.Parameters.AddWithValue("@codUsuario", idUserLogado);
+            if (await usuarioCommand.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                return Unauthorized("O usuário desta sessão não existe ou está inativo. Entre novamente.");
+            }
+        }
 
         await using var command = _connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO veiculos (placaVeiculo, placaMercosul, chassi, codModelo, codTransportador, codEstado, codANTT, codUsuario)
-            VALUES (@placaVeiculo, @placaMercosul, @chassi, @codModelo, @codTransportador, @codEstado, @codANTT, @codUsuario);
+            INSERT INTO veiculos (placaVeiculo, placaMercosul, chassi, codModelo, codTransportador, codANTT, codUsuario)
+            VALUES (@placaVeiculo, @placaMercosul, @chassi, @codModelo, @codTransportador, @codANTT, @codUsuario)
             """;
-        command.Parameters.AddWithValue("@placaVeiculo", string.IsNullOrEmpty(veiculoDto.placaVeiculo) ? (object)DBNull.Value : veiculoDto.placaVeiculo);
-        command.Parameters.AddWithValue("@placaMercosul", string.IsNullOrEmpty(veiculoDto.placaMercosul) ? (object)DBNull.Value : veiculoDto.placaMercosul);
-        command.Parameters.AddWithValue("@chassi", string.IsNullOrEmpty(veiculoDto.chassi) ? (object)DBNull.Value : veiculoDto.chassi);
+        AdicionarTexto(command, "@placaVeiculo", veiculoDto.placaVeiculo);
+        AdicionarTexto(command, "@placaMercosul", veiculoDto.placaMercosul);
+        AdicionarTexto(command, "@chassi", veiculoDto.chassi);
         command.Parameters.AddWithValue("@codModelo", veiculoDto.codModelo);
         command.Parameters.AddWithValue("@codTransportador", veiculoDto.codTransportador);
-        command.Parameters.AddWithValue("@codEstado", veiculoDto.codEstado.HasValue ? veiculoDto.codEstado.Value : DBNull.Value);
-        command.Parameters.AddWithValue("@codANTT", string.IsNullOrEmpty(veiculoDto.codANTT) ? (object)DBNull.Value : veiculoDto.codANTT);
+        AdicionarTexto(command, "@codANTT", veiculoDto.codANTT);
         command.Parameters.AddWithValue("@codUsuario", idUserLogado);
 
-        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-        if (rowsAffected > 0)
-        {
-            return CreatedAtAction(nameof(BuscarPorCodigo), new { codVeiculo = command.LastInsertedId }, null);
-        }
-        else
-        {
-            return StatusCode(500, "Ocorreu um erro ao criar o veículo.");
-        }
+        if (await command.ExecuteNonQueryAsync(cancellationToken) <= 0)
+            return StatusCode(500, "Não foi possível criar o veículo.");
+
+        var codVeiculo = checked((int)command.LastInsertedId);
+        return CreatedAtAction(nameof(BuscarPorCodigo), new { codVeiculo }, new { codVeiculo });
     }
-////[Authorize]
+
     [HttpPatch("{codVeiculo:int}")]
     public async Task<ActionResult> Atualizar(int codVeiculo, [FromBody] VeiculosUpdateDto veiculoDto, CancellationToken cancellationToken)
     {
+        var validation = Validar(veiculoDto.placaVeiculo, veiculoDto.placaMercosul, veiculoDto.codModelo, veiculoDto.codTransportador);
+        if (validation is not null) return BadRequest(validation);
+
         await _connection.OpenAsync(cancellationToken);
-
-        var updates = new List<string>();
-        if (veiculoDto.placaVeiculo != null) updates.Add("placaVeiculo = @placaVeiculo");
-        if (veiculoDto.placaMercosul != null) updates.Add("placaMercosul = @placaMercosul");
-        if (veiculoDto.chassi != null) updates.Add("chassi = @chassi");
-        if (veiculoDto.codModelo.HasValue) updates.Add("codModelo = @codModelo");
-        if (veiculoDto.codTransportador.HasValue) updates.Add("codTransportador = @codTransportador");
-        if (veiculoDto.codEstado.HasValue) updates.Add("codEstado = @codEstado");
-        if (veiculoDto.codANTT != null) updates.Add("codANTT = @codANTT");
-
-        if (updates.Count == 0)
-        {
-            return BadRequest("Nenhum campo para atualizar.");
-        }
-
-        var updateClause = string.Join(", ", updates);
-        var commandText = $"UPDATE veiculos SET {updateClause} WHERE codVeiculo = @codVeiculo";
-
         await using var command = _connection.CreateCommand();
-        command.CommandText = commandText;
+        command.CommandText = """
+            UPDATE veiculos SET
+                placaVeiculo = @placaVeiculo,
+                placaMercosul = @placaMercosul,
+                chassi = @chassi,
+                codModelo = @codModelo,
+                codTransportador = @codTransportador,
+                codANTT = @codANTT
+            WHERE codVeiculo = @codVeiculo
+            """;
         command.Parameters.AddWithValue("@codVeiculo", codVeiculo);
-        
-        if (veiculoDto.placaVeiculo != null) command.Parameters.AddWithValue("@placaVeiculo", veiculoDto.placaVeiculo);
-        if (veiculoDto.placaMercosul != null) command.Parameters.AddWithValue("@placaMercosul", veiculoDto.placaMercosul);
-        if (veiculoDto.chassi != null) command.Parameters.AddWithValue("@chassi", veiculoDto.chassi);
-        if (veiculoDto.codModelo.HasValue) command.Parameters.AddWithValue("@codModelo", veiculoDto.codModelo.Value);
-        if (veiculoDto.codTransportador.HasValue) command.Parameters.AddWithValue("@codTransportador", veiculoDto.codTransportador.Value);
-        if (veiculoDto.codEstado.HasValue) command.Parameters.AddWithValue("@codEstado", veiculoDto.codEstado.Value);
-        if (veiculoDto.codANTT != null) command.Parameters.AddWithValue("@codANTT", veiculoDto.codANTT);
+        AdicionarTexto(command, "@placaVeiculo", veiculoDto.placaVeiculo);
+        AdicionarTexto(command, "@placaMercosul", veiculoDto.placaMercosul);
+        AdicionarTexto(command, "@chassi", veiculoDto.chassi);
+        command.Parameters.AddWithValue("@codModelo", veiculoDto.codModelo!.Value);
+        command.Parameters.AddWithValue("@codTransportador", veiculoDto.codTransportador!.Value);
+        AdicionarTexto(command, "@codANTT", veiculoDto.codANTT);
 
-        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-        if (rowsAffected > 0)
-        {
-            return NoContent();
-        }
-        else
-        {
-            return NotFound();
-        }
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0
+            ? NoContent()
+            : NotFound("Veículo não encontrado.");
     }
-////[Authorize]
+
     [HttpDelete("{codVeiculo:int}")]
     public async Task<ActionResult> Deletar(int codVeiculo, CancellationToken cancellationToken)
     {
         await _connection.OpenAsync(cancellationToken);
-
-        await using var command = _connection.CreateCommand();
-        command.CommandText = "DELETE FROM veiculos WHERE codVeiculo = @codVeiculo";
-        command.Parameters.AddWithValue("@codVeiculo", codVeiculo);
-
-        var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-        if (rowsAffected > 0)
+        try
         {
-            return NoContent();
+            await using var command = _connection.CreateCommand();
+            command.CommandText = "DELETE FROM veiculos WHERE codVeiculo = @codVeiculo";
+            command.Parameters.AddWithValue("@codVeiculo", codVeiculo);
+            return await command.ExecuteNonQueryAsync(cancellationToken) > 0
+                ? NoContent()
+                : NotFound("Veículo não encontrado.");
         }
-        else
+        catch (MySqlException ex) when (
+            ex.Number == 1451 || ex.SqlState == "23000" ||
+            ex.Message.Contains("foreign key constraint", StringComparison.OrdinalIgnoreCase))
         {
-            return NotFound();
+            return Conflict("Este veículo está sendo usado por outro cadastro e não pode ser excluído.");
         }
+    }
+
+    private static string? Validar(string? placaVeiculo, string? placaMercosul, int? codModelo, int? codTransportador)
+    {
+        if (string.IsNullOrWhiteSpace(placaVeiculo) && string.IsNullOrWhiteSpace(placaMercosul))
+            return "Informe a placa antiga ou a placa Mercosul.";
+        if (codModelo is null or <= 0) return "Selecione um modelo válido.";
+        if (codTransportador is null or <= 0) return "Selecione um transportador válido.";
+        return null;
+    }
+
+    private static void AdicionarTexto(MySqlCommand command, string nome, string? valor)
+    {
+        command.Parameters.AddWithValue(nome, string.IsNullOrWhiteSpace(valor) ? DBNull.Value : valor.Trim().ToUpperInvariant());
     }
 
     private static VeiculosReadDto MapearVeiculo(MySqlDataReader reader)
     {
-        return new VeiculosReadDto
+        var veiculo = new VeiculosReadDto
         {
             codVeiculo = reader.GetInt32("codVeiculo"),
-            placaVeiculo = reader.IsDBNull(reader.GetOrdinal("placaVeiculo")) ? string.Empty : reader.GetString("placaVeiculo"),
-            placaMercosul = reader.IsDBNull(reader.GetOrdinal("placaMercosul")) ? string.Empty : reader.GetString("placaMercosul"),
-            chassi = reader.IsDBNull(reader.GetOrdinal("chassi")) ? string.Empty : reader.GetString("chassi"),
+            placaVeiculo = LerTexto(reader, "placaVeiculo"),
+            placaMercosul = LerTexto(reader, "placaMercosul"),
+            chassi = LerTexto(reader, "chassi"),
             codModelo = reader.GetInt32("codModelo"),
             codTransportador = reader.GetInt32("codTransportador"),
-            codEstado = reader.IsDBNull(reader.GetOrdinal("codEstado")) ? null : reader.GetInt32("codEstado"),
-            codANTT = reader.IsDBNull(reader.GetOrdinal("codANTT")) ? string.Empty : reader.GetString("codANTT"),
+            codANTT = LerTexto(reader, "codANTT"),
             criado_em = reader.GetDateTime("criado_em"),
             atualizado_em = reader.GetDateTime("atualizado_em")
         };
+
+        veiculo.Modelo = new VeiculoModeloReadDto
+        {
+            codModelo = veiculo.codModelo,
+            modelo = LerTexto(reader, "Modelo_nome")
+        };
+        veiculo.Transportador = new VeiculoTransportadorReadDto
+        {
+            codTransp = veiculo.codTransportador,
+            transportador = LerTexto(reader, "Transportador_nome"),
+            apelido_NomeFantasia = LerTexto(reader, "Transportador_fantasia")
+        };
+        return veiculo;
+    }
+
+    private static string? LerTexto(MySqlDataReader reader, string coluna)
+    {
+        var ordinal = reader.GetOrdinal(coluna);
+        return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 }

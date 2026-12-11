@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Check, Loader2, Phone, MapPin, Building, Mail, Globe, Truck, Plus, X, Save, Edit2, Search } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Phone, MapPin, Mail, Globe, Truck, Plus, X, Save, Edit2, Search } from 'lucide-react';
 import AnimatedPage from '../AnimatedPage';
 import { transportadoresService } from '../../services/transportadoresService';
 import { cidadesService } from '../../services/cidadesService';
 import { estadosService } from '../../services/estadosService';
 import { paisesService } from '../../services/paisesService';
+import { confirmAction, notify } from '../../components/feedback';
 
 export default function AddTransportador() {
   const navigate = useNavigate();
@@ -59,26 +60,31 @@ export default function AddTransportador() {
   const [paisData, setPaisData] = useState({ pais: '', sigla: '', ddi: '', moeda: '' });
 
   useEffect(() => {
-    loadAllData();
-  }, []);
+    let isActive = true;
 
-  const loadAllData = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const [cidadesData, estadosData, paisesData] = await Promise.all([
-        cidadesService.getCidades(token).catch(() => []),
-        estadosService.getEstados(token).catch(() => []),
-        paisesService.getPaises(token).catch(() => [])
-      ]);
-      setCidades(cidadesData || []);
-      setEstados(estadosData || []);
-      setPaises(paisesData || []);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingOptions(false);
-    }
-  };
+    const loadAllData = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const [cidadesData, estadosData, paisesData] = await Promise.all([
+          cidadesService.getCidades(token).catch(() => []),
+          estadosService.getEstados(token).catch(() => []),
+          paisesService.getPaises(token).catch(() => [])
+        ]);
+        if (isActive) {
+          setCidades(cidadesData || []);
+          setEstados(estadosData || []);
+          setPaises(paisesData || []);
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (isActive) setLoadingOptions(false);
+      }
+    };
+
+    loadAllData();
+    return () => { isActive = false; };
+  }, []);
 
   const loadCidades = async () => { const token = localStorage.getItem('token'); const data = await cidadesService.getCidades(token).catch(() => []); setCidades(data || []); };
   const loadEstados = async () => { const token = localStorage.getItem('token'); const data = await estadosService.getEstados(token).catch(() => []); setEstados(data || []); };
@@ -93,11 +99,32 @@ export default function AddTransportador() {
     e.preventDefault();
     try {
       setIsSubmitting(true);
-      await transportadoresService.createTransportador({
+      const createdTransportador = await transportadoresService.createTransportador({
         ...formData,
         codCidade: formData.codCidade ? Number(formData.codCidade) : null,
       });
-      navigate('/Transportadores');
+
+      notify('Transportador cadastrado com sucesso.', 'success');
+
+      const shouldAddVehicle = await confirmAction(
+        `Deseja cadastrar agora um veículo para ${formData.transportador}?`,
+        {
+          title: 'Adicionar veículo ao transportador?',
+          confirmLabel: 'Sim, adicionar veículo',
+          cancelLabel: 'Agora não',
+          variant: 'positive',
+        }
+      );
+
+      const transportadorId = createdTransportador?.codTransp;
+      if (shouldAddVehicle && transportadorId) {
+        navigate(`/veiculos/novo?transportador=${transportadorId}`);
+      } else {
+        if (shouldAddVehicle && !transportadorId) {
+          notify('O transportador foi criado, mas não foi possível abrir o veículo já vinculado.', 'info');
+        }
+        navigate('/Transportadores');
+      }
     } catch (error) {
       console.error('Erro ao criar transportador:', error);
       alert(error.message);
@@ -126,7 +153,7 @@ export default function AddTransportador() {
         await loadCidades();
         setCidadeModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar cidade."); } finally { setLoadingCidade(false); }
+    } catch { alert("Erro ao salvar cidade."); } finally { setLoadingCidade(false); }
   };
 
   // --- ESTADO ACTIONS ---
@@ -149,7 +176,7 @@ export default function AddTransportador() {
         await loadEstados();
         setEstadoModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar estado."); } finally { setLoadingEstado(false); }
+    } catch { alert("Erro ao salvar estado."); } finally { setLoadingEstado(false); }
   };
 
   // --- PAÍS ACTIONS ---
@@ -171,7 +198,7 @@ export default function AddTransportador() {
         await loadPaises();
         setPaisModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar país."); } finally { setLoadingPais(false); }
+    } catch { alert("Erro ao salvar país."); } finally { setLoadingPais(false); }
   };
 
   const inputClass = 'w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-all';

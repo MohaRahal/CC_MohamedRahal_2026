@@ -4,6 +4,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- C# Dev Kit project-data tasks require .NET 10; this project builds with SDK 9. -->
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
   </PropertyGroup>
 
   <ItemGroup>

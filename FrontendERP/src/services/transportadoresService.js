@@ -37,11 +37,19 @@ export const transportadoresService = {
             const error = await response.text();
             throw new Error(error || 'Erro ao criar transportador');
         }
-        try {
-            return await response.json();
-        } catch {
-            return null;
+
+        const responseText = await response.text();
+        if (responseText) {
+            try {
+                return JSON.parse(responseText);
+            } catch {
+                // Some API versions return an empty/non-JSON body with the id in Location.
+            }
         }
+
+        const location = response.headers.get('Location');
+        const idFromLocation = location?.match(/\/(\d+)\/?$/)?.[1];
+        return idFromLocation ? { codTransp: Number(idFromLocation) } : null;
     },
 
     updateTransportador: async (id, data) => {

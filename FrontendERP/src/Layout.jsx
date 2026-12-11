@@ -3,8 +3,11 @@ import { useState } from 'react';
 import {
   Boxes,
   Building2,
+  Car,
+  CarFront,
   CircleDollarSign,
   ShoppingCart,
+  ShoppingBag,
   Tags,
   FolderTree,
   Earth,
@@ -26,11 +29,14 @@ const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', to: '/dashboard', section: 'Principal' },
   { icon: Boxes, label: 'Estoque', to: '/Estoque', section: 'Estoque' },
   { icon: Tags, label: 'Marcas', to: '/Marcas', section: 'Estoque' },
+  { icon: CarFront, label: 'Modelos', to: '/Modelos', section: 'Estoque' },
   { icon: FolderTree, label: 'Grupos', to: '/Grupos', section: 'Estoque' },
   { icon: ShoppingCart, label: 'Compras', to: '/compras', section: 'Estoque' },
+  { icon: ShoppingBag, label: 'Vendas', to: '/vendas', section: 'Estoque' },
   { icon: Users, label: 'Clientes', to: '/Clientes', section: 'Cadastros' },
   { icon: Building2, label: 'Fornecedores', to: '/Fornecedores', section: 'Cadastros' },
   { icon: Truck, label: 'Transportadores', to: '/Transportadores', section: 'Cadastros' },
+  { icon: Car, label: 'Veículos', to: '/Veiculos', section: 'Cadastros' },
   { icon: UserRoundCheck, label: 'Funcionários', to: '/funcionarios', section: 'Cadastros' },
   { icon: ShieldUser, label: 'Cargos', to: '/cargos', section: 'Cadastros' },
   { icon: UserCog, label: 'Usuários', to: '/Usuarios', section: 'Cadastros' },
@@ -46,7 +52,6 @@ const menuSections = ['Principal', 'Estoque', 'Cadastros', 'Localidades', 'Finan
 const additionalPageTitles = [
   { label: 'Movimentações de estoque', to: '/Movimentacoes' },
   { label: 'Logs de auditoria', to: '/Logs' },
-  { label: 'Veículos', to: '/Veiculos' },
   { label: 'Financeiro', to: '/Financeiro' },
 ];
 
@@ -155,7 +160,7 @@ export default function Layout() {
         </div>
       </aside>
 
-      <main className={`min-h-screen transition-[padding] duration-300 ${isSidebarOpen ? 'pl-[280px]' : 'pl-[112px]'}`}>
+      <main className={`erp-content-scroll h-screen overflow-y-auto overscroll-y-contain transition-[padding] duration-300 ${isSidebarOpen ? 'pl-[280px]' : 'pl-[112px]'}`}>
         <header className={`fixed right-5 top-5 z-40 flex h-16 items-center justify-between rounded-full bg-white px-6 transition-[left] duration-300 lg:px-8 ${isSidebarOpen ? 'left-[280px]' : 'left-[112px]'}`}>
           <div className="min-w-0">
             <p className="text-[9px] font-medium uppercase tracking-[0.18em] text-stone-gray">Página atual</p>

@@ -1,7 +1,8 @@
 using Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
-using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace Api.Controllers;
 
@@ -123,14 +124,15 @@ public class CondicoesPagamentoController : ControllerBase
             return NotFound();
         }
     }
-////[Authorize]
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult> Criar([FromBody] CondicoesPagamentoCreateDto condicaoDto, CancellationToken cancellationToken)
     {
-        await _connection.OpenAsync(cancellationToken);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var idUserLogado) || idUserLogado <= 0)
+            return Unauthorized("Sessão inválida ou expirada.");
 
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var idUserLogado = string.IsNullOrEmpty(userIdClaim) ? 0 : int.Parse(userIdClaim);
+        await _connection.OpenAsync(cancellationToken);
 
         await using var transaction = await _connection.BeginTransactionAsync(cancellationToken);
 
@@ -151,7 +153,7 @@ public class CondicoesPagamentoController : ControllerBase
             command.Parameters.AddWithValue("@codUsuario", idUserLogado);
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            var codCondPagamento = command.LastInsertedId;
+            var codCondPagamento = checked((int)command.LastInsertedId);
 
             if (condicaoDto.parcelas != null && condicaoDto.parcelas.Count > 0)
             {
@@ -177,7 +179,7 @@ public class CondicoesPagamentoController : ControllerBase
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return CreatedAtAction(nameof(BuscarPorCodigo), new { codCondPagamento = codCondPagamento }, null);
+            return CreatedAtAction(nameof(BuscarPorCodigo), new { codCondPagamento }, new { codCondPagamento, condPagamento = condicaoDto.condPagamento, qtdParcelas = condicaoDto.qtdParcelas });
         }
         catch (Exception ex)
         {

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Search, Plus, Loader2, Edit, Trash2 } from 'lucide-react';
+import { CarFront, ChevronRight, Search, Plus, Loader2, Edit, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import AnimatedPage from './AnimatedPage';
 import EntityDetailsModal from '../components/EntityDetailsModal';
 import { transportadoresService } from '../services/transportadoresService';
+import { veiculosService } from '../services/veiculosService';
 import { confirmAction } from '../components/feedback';
 
 export default function Transportadores() {
@@ -13,12 +14,42 @@ export default function Transportadores() {
   const [searchTerm, setSearchTerm] = useState('');
 
   const [selectedTransp, setSelectedTransp] = useState(null);
+  const [transportadorVehicles, setTransportadorVehicles] = useState([]);
+  const [loadingVehicles, setLoadingVehicles] = useState(false);
+  const [vehiclesError, setVehiclesError] = useState('');
 
   useEffect(() => {
     // Initial request only; the loader is also reused after mutations.
     // eslint-disable-next-line react-hooks/immutability
     fetchTransportadores();
   }, []);
+
+  useEffect(() => {
+    if (!selectedTransp) return undefined;
+
+    let isActive = true;
+    const loadVehicles = async () => {
+      setLoadingVehicles(true);
+      setVehiclesError('');
+      setTransportadorVehicles([]);
+
+      try {
+        const vehicles = await veiculosService.getVeiculosByTransportador(
+          localStorage.getItem('token'),
+          selectedTransp.codTransp
+        );
+        if (isActive) setTransportadorVehicles(vehicles || []);
+      } catch (error) {
+        console.error('Erro ao carregar veículos do transportador:', error);
+        if (isActive) setVehiclesError('Não foi possível carregar os veículos deste transportador.');
+      } finally {
+        if (isActive) setLoadingVehicles(false);
+      }
+    };
+
+    loadVehicles();
+    return () => { isActive = false; };
+  }, [selectedTransp]);
 
   const fetchTransportadores = async () => {
     try {
@@ -157,6 +188,71 @@ export default function Transportadores() {
             { label: 'Cidade', value: selectedTransp.cidade?.cidade },
             { label: 'Cadastrado por', value: selectedTransp.usuario?.usuario },
             { label: 'Cadastrado em', value: selectedTransp.criado_em ? new Date(selectedTransp.criado_em).toLocaleDateString('pt-BR') : null, fullWidth: true },
+          ]}
+          tabs={[
+            {
+              id: 'vehicles',
+              label: 'Veículos',
+              count: loadingVehicles ? '…' : transportadorVehicles.length,
+              content: (
+                <div>
+                  <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="text-base font-semibold text-ink-black">Veículos vinculados</h3>
+                      <p className="mt-0.5 text-sm text-stone-gray">Frota cadastrada para este transportador.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/veiculos/novo?transportador=${selectedTransp.codTransp}`)}
+                      className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-ink-black px-4 py-2.5 text-sm font-semibold text-white hover:bg-fresh-grass hover:text-ink-black"
+                    >
+                      <Plus size={16} /> Adicionar veículo
+                    </button>
+                  </div>
+
+                  {loadingVehicles ? (
+                    <div className="flex items-center justify-center gap-3 rounded-[24px] bg-cream-paper py-14 text-sm text-stone-gray">
+                      <Loader2 size={20} className="animate-spin" /> Carregando veículos...
+                    </div>
+                  ) : vehiclesError ? (
+                    <div className="rounded-[24px] bg-red-50 px-5 py-8 text-center text-sm text-red-600">{vehiclesError}</div>
+                  ) : transportadorVehicles.length === 0 ? (
+                    <div className="flex flex-col items-center rounded-[24px] bg-cream-paper px-6 py-12 text-center">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-stone-gray">
+                        <CarFront size={22} />
+                      </div>
+                      <p className="mt-4 font-semibold text-ink-black">Nenhum veículo cadastrado</p>
+                      <p className="mt-1 max-w-sm text-sm text-stone-gray">Adicione o primeiro veículo à frota deste transportador.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {transportadorVehicles.map((vehicle) => (
+                        <button
+                          key={vehicle.codVeiculo}
+                          type="button"
+                          onClick={() => navigate(`/veiculos/editar/${vehicle.codVeiculo}`)}
+                          className="group flex w-full items-center gap-4 rounded-[22px] border border-hairline-mist bg-white p-4 text-left transition-colors hover:border-fresh-grass"
+                        >
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-cream-paper text-ink-black group-hover:bg-fresh-grass">
+                            <CarFront size={20} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-ink-black">
+                              {vehicle.placaMercosul || vehicle.placaVeiculo || `Veículo #${vehicle.codVeiculo}`}
+                            </span>
+                            <span className="mt-1 block truncate text-xs text-stone-gray">
+                              {vehicle.modelo?.modelo || (vehicle.codModelo ? `Modelo #${vehicle.codModelo}` : 'Modelo não informado')}
+                              {vehicle.chassi ? ` • Chassi ${vehicle.chassi}` : ''}
+                            </span>
+                          </span>
+                          <ChevronRight size={18} className="shrink-0 text-stone-gray transition-transform group-hover:translate-x-0.5 group-hover:text-ink-black" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ),
+            },
           ]}
         />
       )}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Check, Loader2, User, Phone, MapPin, Building, CreditCard, Mail, Globe, Plus, X, Save, Edit2, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, User, Phone, MapPin, CreditCard, Mail, Globe, Plus, X, Save, Edit2, Search, Trash2 } from 'lucide-react';
 import AnimatedPage from '../AnimatedPage';
 import { clientesService } from '../../services/clientesService';
 import { cidadesService } from '../../services/cidadesService';
@@ -9,7 +9,7 @@ import { condicoesPagamentosService } from '../../services/condicoesPagamentosSe
 import { paisesService } from '../../services/paisesService';
 import { formasPagamentoService } from '../../services/formasPagamentoService';
 
-export default function AddCliente() {
+export default function AddCliente({ embedded = false, onCancel, onCreated }) {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -61,30 +61,32 @@ export default function AddCliente() {
   const [condicaoParcelas, setCondicaoParcelas] = useState([]);
 
   useEffect(() => {
+    let active = true;
+    const loadAllData = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const [cidadesData, estadosData, paisesData, condicoesData, formasData] = await Promise.all([
+          cidadesService.getCidades(token).catch(() => []),
+          estadosService.getEstados(token).catch(() => []),
+          paisesService.getPaises(token).catch(() => []),
+          condicoesPagamentosService.getCondicoesPagamentos(token).catch(() => []),
+          formasPagamentoService.getFormasPagamento(token).catch(() => [])
+        ]);
+        if (!active) return;
+        setCidades(cidadesData || []);
+        setEstados(estadosData || []);
+        setPaises(paisesData || []);
+        setCondicoesPagamento(condicoesData || []);
+        setFormasPagamento(formasData || []);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (active) setLoadingOptions(false);
+      }
+    };
     loadAllData();
+    return () => { active = false; };
   }, []);
-
-  const loadAllData = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const [cidadesData, estadosData, paisesData, condicoesData, formasData] = await Promise.all([
-        cidadesService.getCidades(token).catch(() => []),
-        estadosService.getEstados(token).catch(() => []),
-        paisesService.getPaises(token).catch(() => []),
-        condicoesPagamentosService.getCondicoesPagamentos(token).catch(() => []),
-        formasPagamentoService.getFormasPagamento(token).catch(() => [])
-      ]);
-      setCidades(cidadesData || []);
-      setEstados(estadosData || []);
-      setPaises(paisesData || []);
-      setCondicoesPagamento(condicoesData || []);
-      setFormasPagamento(formasData || []);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingOptions(false);
-    }
-  };
 
   const loadCidades = async () => { const token = localStorage.getItem('token'); const data = await cidadesService.getCidades(token).catch(() => []); setCidades(data || []); };
   const loadEstados = async () => { const token = localStorage.getItem('token'); const data = await estadosService.getEstados(token).catch(() => []); setEstados(data || []); };
@@ -97,13 +99,14 @@ export default function AddCliente() {
     e.preventDefault();
     try {
       setIsSubmitting(true);
-      await clientesService.createCliente({
+      const created = await clientesService.createCliente({
         ...formData,
         codCidade: formData.codCidade ? Number(formData.codCidade) : null,
         codCondPagamento: formData.codCondPagamento ? Number(formData.codCondPagamento) : null,
         limiteCredito: formData.limiteCredito ? Number(formData.limiteCredito) : 0,
       });
-      navigate('/Clientes');
+      if (embedded) await onCreated?.(created);
+      else navigate('/Clientes');
     } catch (error) {
       alert(error.message);
     } finally {
@@ -131,7 +134,7 @@ export default function AddCliente() {
         await loadCidades();
         setCidadeModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar cidade."); } finally { setLoadingCidade(false); }
+    } catch { alert("Erro ao salvar cidade."); } finally { setLoadingCidade(false); }
   };
 
   // --- ESTADO ACTIONS ---
@@ -154,7 +157,7 @@ export default function AddCliente() {
         await loadEstados();
         setEstadoModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar estado."); } finally { setLoadingEstado(false); }
+    } catch { alert("Erro ao salvar estado."); } finally { setLoadingEstado(false); }
   };
 
   // --- PAÍS ACTIONS ---
@@ -176,7 +179,7 @@ export default function AddCliente() {
         await loadPaises();
         setPaisModalMode('list');
       }
-    } catch (e) { alert("Erro ao salvar país."); } finally { setLoadingPais(false); }
+    } catch { alert("Erro ao salvar país."); } finally { setLoadingPais(false); }
   };
 
   // --- CONDICAO ACTIONS ---
@@ -253,7 +256,7 @@ export default function AddCliente() {
       } else {
         setCondicaoParcelas([]);
       }
-    } catch (e) {
+    } catch {
       alert("Erro ao carregar detalhes da condição.");
     } finally {
       setLoadingCondicao(false);
@@ -325,7 +328,7 @@ if (totalPercentual < 99) {
         await loadCondicoes();
         setCondicaoModalMode('list');
       }
-    } catch (e) { 
+    } catch {
       alert("Erro ao salvar condição de pagamento."); 
     } finally { 
       setLoadingCondicao(false); 
@@ -339,15 +342,15 @@ if (totalPercentual < 99) {
 
   return (
     <AnimatedPage>
-      <div className="min-h-screen bg-[#fafafa] pt-24 pb-12 px-8 text-gray-800 font-sans">
+      <div className={`${embedded ? 'px-4 py-5 sm:px-7' : 'min-h-screen bg-[#fafafa] pt-24 pb-12 px-8'} text-gray-800 font-sans`}>
         <div className="w-full max-w-6xl mx-auto">
-          <Link to="/Clientes" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-black transition-colors mb-6">
+          {!embedded && <Link to="/Clientes" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-black transition-colors mb-6">
             <ArrowLeft size={16} /> Voltar para Clientes
-          </Link>
-          <div className="mb-8">
+          </Link>}
+          {!embedded && <div className="mb-8">
             <h1 className="text-3xl font-light text-gray-900 tracking-tight">Novo Cliente</h1>
             <p className="text-sm text-gray-500 mt-1">Preencha os dados do novo cliente.</p>
-          </div>
+          </div>}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
 
@@ -471,7 +474,7 @@ if (totalPercentual < 99) {
             </div>
 
             <div className="flex gap-4">
-              <Link to="/Clientes" className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">Cancelar</Link>
+              {embedded ? <button type="button" onClick={onCancel} className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">Cancelar</button> : <Link to="/Clientes" className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors text-center">Cancelar</Link>}
               <button type="submit" disabled={isSubmitting} className="cursor-pointer flex-1 px-6 py-3 bg-black text-white rounded-xl text-sm font-medium hover:bg-gray-900 transition-colors disabled:opacity-70 flex justify-center items-center gap-2">
                 {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} {isSubmitting ? 'Salvando...' : 'Cadastrar Cliente'}
               </button>

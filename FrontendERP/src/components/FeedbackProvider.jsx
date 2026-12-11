@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, CircleAlert, CircleCheck, Info, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CarFront, CircleAlert, CircleCheck, Info, Trash2, X } from 'lucide-react';
 import { CONFIRM_EVENT, NOTIFY_EVENT } from './feedback';
 
 const toastVariants = {
@@ -58,6 +58,9 @@ export default function FeedbackProvider({ children }) {
     setDialog(null);
   };
 
+  const isPositiveChoice = dialog?.variant === 'positive';
+  const DialogIcon = isPositiveChoice ? CarFront : AlertTriangle;
+
   return (
     <>
       {children}
@@ -79,22 +82,27 @@ export default function FeedbackProvider({ children }) {
               onMouseDown={(event) => event.stopPropagation()}
             >
               <div className="relative overflow-hidden bg-cream-paper px-7 pb-6 pt-7">
-                <motion.div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-red-100"
+                <motion.div className={`absolute -right-8 -top-10 h-32 w-32 rounded-full ${isPositiveChoice ? 'bg-fresh-grass/50' : 'bg-red-100'}`}
                   initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.08, type: 'spring' }} />
                 <button type="button" onClick={() => answer(false)} className="absolute right-5 top-5 z-10 rounded-full bg-white p-2 text-stone-gray hover:text-ink-black" aria-label="Fechar">
                   <X size={18} />
                 </button>
-                <motion.div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600"
+                <motion.div className={`relative flex h-14 w-14 items-center justify-center rounded-full ${isPositiveChoice ? 'bg-fresh-grass text-ink-black' : 'bg-red-100 text-red-600'}`}
                   initial={{ rotate: -12, scale: 0.7 }} animate={{ rotate: 0, scale: 1 }} transition={{ delay: 0.1, type: 'spring' }}>
-                  <AlertTriangle size={26} />
+                  <DialogIcon size={26} />
                 </motion.div>
-                <h2 id="confirm-title" className="relative mt-5 text-2xl font-medium tracking-tight text-ink-black">{dialog.title || 'Confirmar exclusão'}</h2>
+                <h2 id="confirm-title" className="relative mt-5 text-2xl font-medium tracking-tight text-ink-black">
+                  {dialog.title || (isPositiveChoice ? 'Continuar cadastro?' : 'Confirmar exclusão')}
+                </h2>
                 <p className="relative mt-2 text-sm leading-6 text-stone-gray">{dialog.message}</p>
               </div>
               <div className="flex flex-col-reverse gap-3 px-7 py-5 sm:flex-row sm:justify-end">
-                <button type="button" autoFocus onClick={() => answer(false)} className="cursor-pointer rounded-full px-5 py-2.5 text-sm font-medium text-stone-gray hover:bg-cream-paper">Cancelar</button>
-                <button type="button" onClick={() => answer(true)} className="cursor-pointer flex items-center justify-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-medium text-white transition-transform hover:scale-[1.02] hover:bg-red-700">
-                  <Trash2 size={16} /> {dialog.confirmLabel || 'Sim, excluir'}
+                <button type="button" autoFocus onClick={() => answer(false)} className="cursor-pointer rounded-full px-5 py-2.5 text-sm font-medium text-stone-gray hover:bg-cream-paper">
+                  {dialog.cancelLabel || 'Cancelar'}
+                </button>
+                <button type="button" onClick={() => answer(true)} className={`cursor-pointer flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-transform hover:scale-[1.02] ${isPositiveChoice ? 'bg-ink-black text-white hover:bg-fresh-grass hover:text-ink-black' : 'bg-red-600 text-white hover:bg-red-700'}`}>
+                  {isPositiveChoice ? <CarFront size={16} /> : <Trash2 size={16} />}
+                  {dialog.confirmLabel || (isPositiveChoice ? 'Sim, continuar' : 'Sim, excluir')}
                 </button>
               </div>
             </motion.section>

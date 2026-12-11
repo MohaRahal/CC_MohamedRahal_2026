@@ -56,6 +56,32 @@ body {
 
 ::-webkit-scrollbar { display: none; }
 
+.erp-content-scroll {
+  scrollbar-color: #c7c3b7 transparent;
+  scrollbar-width: thin;
+}
+
+.erp-content-scroll::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+
+.erp-content-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.erp-content-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #c7c3b7;
+  background-clip: padding-box;
+}
+
+.erp-content-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9e9b92;
+  background-clip: padding-box;
+}
+
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 

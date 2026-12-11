@@ -1,7 +1,8 @@
 using Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
-using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 namespace Api.Controllers;
 
 [ApiController]
@@ -67,14 +68,15 @@ public class FormasPagamentoController : ControllerBase
             return NotFound();
         }
     }
-////[Authorize]
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult> Criar([FromBody] FormasPagamentoCreateDto formaDto, CancellationToken cancellationToken)
     {
-        await _connection.OpenAsync(cancellationToken);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var idUserLogado) || idUserLogado <= 0)
+            return Unauthorized("Sessão inválida ou expirada.");
 
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var idUserLogado = string.IsNullOrEmpty(userIdClaim) ? 0 : int.Parse(userIdClaim);
+        await _connection.OpenAsync(cancellationToken);
 
         await using var command = _connection.CreateCommand();
         command.CommandText = """
@@ -88,7 +90,8 @@ public class FormasPagamentoController : ControllerBase
         var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
         if (rowsAffected > 0)
         {
-            return CreatedAtAction(nameof(BuscarPorCodigo), new { codFormaPagamento = command.LastInsertedId }, null);
+            var codFormaPagamento = checked((int)command.LastInsertedId);
+            return CreatedAtAction(nameof(BuscarPorCodigo), new { codFormaPagamento }, new { codFormaPagamento, formaPagamento = formaDto.formaPagamento, ativo = formaDto.ativo ?? true });
         }
         else
         {
